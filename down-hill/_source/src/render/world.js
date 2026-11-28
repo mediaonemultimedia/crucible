@@ -722,7 +722,16 @@ export class World {
     const dash = new THREE.MeshBasicMaterial({ color: '#fffaf0', transparent: true, opacity: 0.95 });
     const neon = new THREE.MeshBasicMaterial({ color: '#ff3b6b' });
     const neon2 = new THREE.MeshBasicMaterial({ color: '#3ff0c8' });
-    const runner = new THREE.MeshStandardMaterial({ color: this.runnerColor || '#2c2440', roughness: 1, transparent: true, opacity: 0.78, depthWrite: false });
+    // overhaul: the Landing's floor road is a saturated felt play-mat with a stitched centre line, not a dark smudge on brown planks
+    const mat_ = landingLookdev && this.constructor === World, rnd = srand(11);
+    const runner = mat_
+      ? new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, map: canvasTex(64, 256, (g, w, h) => {
+          g.fillStyle = '#2a8af0'; g.fillRect(0, 0, w, h);
+          for (let i = 0; i < 900; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : 'rgba(10,40,120,0.12)'; g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5); }
+          g.fillStyle = '#1a62c4'; g.fillRect(0, 0, 4, h); g.fillRect(w - 4, 0, 4, h);
+          g.fillStyle = '#fff6e6'; for (let y = 0; y < h; y += 64) g.fillRect(w / 2 - 2, y + 8, 4, 34);
+        }, { repeat: [1, 1] }), side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: this.runnerColor || '#2c2440', roughness: 1, transparent: true, opacity: 0.78, depthWrite: false });
     // stage 3: bolder, closer edge lines (the road reads at speed)
     const dg = new THREE.PlaneGeometry(0.85, 2.4);
     const insts = [];
@@ -747,17 +756,18 @@ export class World {
     im.userData.noShadow = true;
     root.add(im);
     // the felt runner under the floor sections (reads the road in the dark)
-    const pos = [], idx = [];
+    const pos = [], idx = [], uv = [];
     let n = 0;
     for (let k = 0; k <= N; k += 2) {
       const kk = k % N, tag = def.points[T.sec[kk]].tag;
       const on = this.runnerTags.has(tag);
       const w = T.w[kk] + 0.6;
+      uv.push(0, k * T.step / 14, 1, k * T.step / 14);
       pos.push(T.x[kk] - rightX(T, kk) * w, T.y[kk] + 0.12 + (on ? 0 : -50), T.z[kk] - rightZ(T, kk) * w, T.x[kk] + rightX(T, kk) * w, T.y[kk] + 0.12 + (on ? 0 : -50), T.z[kk] + rightZ(T, kk) * w);
       if (n) idx.push((n - 1) * 2, n * 2, (n - 1) * 2 + 1, (n - 1) * 2 + 1, n * 2, n * 2 + 1);
       n++;
     }
-    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); rg.computeVertexNormals();
     const rm = mesh(rg, runner, 0, 0, 0, root); rm.userData.noShadow = true; rm.renderOrder = -1;
     // the start line: a stitched checker band across the duvet
     const sk = this.startK ?? 0;

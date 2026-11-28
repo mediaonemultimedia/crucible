@@ -15,7 +15,7 @@
 
 import * as THREE from 'three/webgpu';
 import { makeRenderer } from './render/renderer.js';
-import { installLook, setGrade } from './render/look.js';
+import { installLook, setGrade, FADE_FOCUS } from './render/look.js';
 import { installTypeArt, typeImg, placeImg, countImg, resultsButtons, paintMusic, toastArt } from './ui/typeart.js';
 import { TIER_AT } from './race/sim.js';
 import { makeWorld } from './render/worlds.js';
@@ -52,6 +52,19 @@ const angLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* the 14 looks: the 7 OG on top, their ALT twins below */
+/* overhaul: minimap face icons, cropped once from the select portraits (dots until then) */
+const FACES = new Map();
+const FACE_AT = { kevalanche: [120, 100, 64], sumaura: [120, 108, 64], k8e: [126, 98, 44], sebas: [120, 112, 62], rubberta: [120, 170, 70], johnny: [120, 116, 60], zach: [118, 140, 54] };
+function faceIcon(src, id, [c1, c2]) {
+  const [cx, cy, r] = FACE_AT[id] || [120, 110, 62], S = 64, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.save(); g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 3, 0, Math.PI * 2); g.clip();
+  g.fillStyle = c1; g.fillRect(0, 0, S, S);
+  g.drawImage(src, cx - r, cy - r, r * 2, r * 2, 0, 0, S, S);
+  g.restore();
+  return c;
+}
 export const SLOTS = [...ORDER.map((id) => ({ id, alt: false })), ...ORDER.map((id) => ({ id, alt: true }))];
 const COLORS = {
   kevalanche: ['#f3f1ec', '#c8202a'], sumaura: ['#c8161d', '#232227'], k8e: ['#f2c14e', '#8a4b22'], sebas: ['#14915a', '#e9c349'],
@@ -439,6 +452,7 @@ class App {
         const g = c.getContext('2d'), img = g.createImageData(W, H);
         img.data.set(unpackRows(px, W, H, { flip: webgl, stride: webgl ? W * 4 : Math.ceil(W * 4 / 256) * 256 }));
         g.putImageData(img, 0, 0);
+        FACES.set(S.id + (S.alt ? ':alt' : ''), faceIcon(c, S.id, (S.alt ? ALT_COLORS : COLORS)[S.id]));
         const card = document.querySelector(`.card[data-slot="${i}"]`);
         if (card && !card.querySelector('img')) { const im = new Image(); im.src = c.toDataURL('image/png'); card.insertBefore(im, card.querySelector('.lab')); }
         if (this.turn) this.turn.group.visible = this.screen === 'select';
@@ -1227,6 +1241,16 @@ class App {
     for (const K of [...R.karts].sort((a, b) => (a.i === H.i) - (b.i === H.i) || humans.has(a.i) - humans.has(b.i))) {
       const [c1, c2] = (K.alt ? ALT_COLORS : COLORS)[K.id];
       const x = K.x * M.s + M.ox, y = K.z * M.s + M.oz, me = K.i === H.i, hj = this.hv.findIndex((h) => h.i === K.i);
+      const face = FACES.get(K.id + (K.alt ? ':alt' : ''));
+      if (face) {
+        // a face badge: bigger for you and the other humans, ringed in your colour
+        const rr = me ? 26 : hj >= 0 ? 22 : 17;
+        g.fillStyle = '#1f0f3a'; g.beginPath(); g.arc(x, y + 3, rr + 3, 0, Math.PI * 2); g.fill();
+        g.drawImage(face, x - rr, y - rr, rr * 2, rr * 2);
+        g.lineWidth = me ? 5 : 4; g.strokeStyle = me ? '#fff' : hj >= 0 ? PCOL[hj] : c1;
+        g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
+        continue;
+      }
       g.beginPath(); g.arc(x, y, me ? 11 : hj >= 0 ? 10 : 8, 0, Math.PI * 2);
       g.fillStyle = c1; g.fill(); g.lineWidth = me ? 4 : 3; g.strokeStyle = me ? '#fff' : hj >= 0 ? PCOL[hj] : c2; g.stroke();
     }
@@ -1252,7 +1276,8 @@ class App {
       C.standing = rows.map(([i]) => i);
       cupHTML = `<div class="cuph">The Pillow Cup · race ${C.race} of ${C.tracks.length}</div>` + rows.map(([i, pts], p) => {
         const K = R.karts[i], N = RACERS[K.id];
-        return `<div class="row cupr${hs.includes(i) ? ' you' : ''}"><span class="p">${p + 1}</span><span>${N.name}${K.alt ? ' <small style="color:var(--violet)">ALT</small>' : ''}${tag(i)}</span><span class="t">${pts} pts</span></div>`;
+        const was = pts - POINTS[R.finishOrder.indexOf(i)];
+        return `<div class="row cupr${hs.includes(i) ? ' you' : ''}"><span class="p">${p + 1}</span><span>${N.name}${K.alt ? ' <small style="color:var(--violet)">ALT</small>' : ''}${tag(i)}</span><span class="t"><b class="tick" data-from="${was}" data-to="${pts}">${was}</b> pts</span></div>`;
       }).join('');
     }
     $('board').innerHTML = R.finishOrder.map((i, p) => {
@@ -1260,6 +1285,18 @@ class App {
       return `<div class="row${hs.includes(i) ? ' you' : ''}"><span class="p">${p + 1}</span><span>${N.name}${K.alt ? ' <small style="color:var(--violet)">ALT</small>' : ''}${tag(i)}</span><span class="t">${this.cup ? `+${POINTS[p]}` : fmt(R.timeOf(K))}</span></div>`;
     }).join('') + cupHTML;
     $('board').classList.toggle('cupb', !!this.cup);
+    // cup points tick up after the rows pop in (wall clock: results are a menu screen)
+    const ticks = [...$('board').querySelectorAll('.tick')];
+    if (ticks.length) {
+      const t0 = performance.now() + 900, dur = 1100;
+      const run = (now) => {
+        const f = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - (1 - f) ** 3;
+        for (const b of ticks) { const v = Math.round(+b.dataset.from + (+b.dataset.to - +b.dataset.from) * e); if (b.textContent !== String(v)) { b.textContent = v; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } }
+        if (f < 1 && this.screen === 'results') requestAnimationFrame(run);
+        else for (const b of ticks) b.textContent = b.dataset.to;
+      };
+      requestAnimationFrame(run);
+    }
     const last = this.cup && this.cup.race >= this.cup.tracks.length;
     resultsButtons($('again'), this.cup ? (last ? 'cup' : 'next') : 'race');
     this._podiumOf(R.finishOrder.slice(0, 3));
@@ -1444,7 +1481,15 @@ class App {
   _render() {
     const r = this.renderer;
     const vs = this.screen === 'race' && this.hv.length > 1 ? this.allViews() : null;
-    if (!vs) { r.render(this.scene, this.screen === 'race' && this.hv.length ? this.hv[0].camera : this.camera); return; }
+    const focus = (V) => {
+      const K = this.race?.karts[V.tv ? this.race.order[0] : V.i];
+      if (K) FADE_FOCUS.value.set(K.x, K.y + 1.5, K.z); else FADE_FOCUS.value.set(1e5, 1e5, 1e5);
+    };
+    if (!vs) {
+      const race = this.screen === 'race' && this.hv.length;
+      if (race) focus(this.hv[0]); else FADE_FOCUS.value.set(1e5, 1e5, 1e5);
+      r.render(this.scene, race ? this.hv[0].camera : this.camera); return;
+    }
     const W = innerWidth, H = innerHeight;
     r.setScissorTest(true);
     for (const V of vs) {
@@ -1454,6 +1499,7 @@ class App {
       r.setViewport(px, py, pw, ph); r.setScissor(px, py, pw, ph);
       // the particles and plush lights face this view's camera
       this.fx?.face?.(V.camera.quaternion);
+      focus(V);
       r.render(this.scene, V.camera);
     }
     r.setScissorTest(false);

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, varying, texture, vec3, vec4, mix, max, dot, normalWorld, smoothstep, float } from 'three/tsl';
+import { addNearFade } from './look.js';
+import { Fn, attribute, varying, texture, vec3, vec4, mix, max, dot, normalWorld, smoothstep, float, normalView, positionView, normalize, abs, pow, clamp } from 'three/tsl';
 
 function remesh(plush, faceted) {
   const body = plush.body;
@@ -72,9 +73,15 @@ export function createRaceRemesh(plush, style) {
     const light = smoothstep(0.15, 0.85, key).mul(0.6).add(fill.mul(0.14)).add(0.34);
     // overhaul: soft ground occlusion, so a plush seen from behind still has a round, shaded form
     const occ = mix(float(0.62), float(1.0), smoothstep(-0.7, 0.55, normalWorld.y));
-    return vec4(mix(base.mul(light).mul(occ), vec3(U.spot), pat.r.mul(U.glow)), 1);
+    // overhaul: dark fur (Zach, the dark alts) gets a cool velvet sheen and a top light, so
+    // from behind it reads as a round plush, not a black cut-out; light fur barely changes
+    const dark = float(1).sub(smoothstep(0.02, 0.3, dot(base, vec3(0.2126, 0.7152, 0.0722))));
+    const fres = pow(clamp(float(1).sub(abs(dot(normalize(normalView), normalize(positionView).negate()))), 0, 1), float(1.5));
+    const sheen = vec3(0.36, 0.4, 0.58).mul(fres.mul(0.55).add(smoothstep(0.2, 1.0, normalWorld.y).mul(0.12))).mul(dark);
+    return vec4(mix(base.mul(light).mul(occ).add(sheen), vec3(U.spot), pat.r.mul(U.glow)), 1);
   });
   const material = new THREE.MeshBasicNodeMaterial();
   material.colorNode = paint();
+  addNearFade(material);
   return { geometry: remesh(plush, style === 'faceted'), material };
 }

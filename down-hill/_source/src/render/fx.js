@@ -17,7 +17,7 @@
      reticle, the hot wash's steam, the sugar rush's candy glow.          */
 
 import * as THREE from 'three/webgpu';
-import { nearCull } from './look.js';
+import { nearCull, addNearFade } from './look.js';
 import { BOX_RESPAWN } from '../race/sim.js';
 import { rbox, pillowGeo, mat, glowMat, mesh, canvasTex, srand } from './geo.js';
 
@@ -500,6 +500,7 @@ export class Fx {
       shell.setColorAt(i, color.set(tint[i % tint.length]));
       halo.setColorAt(i, color.multiplyScalar(0.17));
     });
+    addNearFade(shell.material, 4.5, 8.0);
     for (const m of [shell, halo]) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;

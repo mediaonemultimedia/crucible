@@ -11,7 +11,7 @@
    - blob contact shadows: one soft disc per kart, held on the ground.   */
 
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, vec3, vec4, float, dot, mix, max, pow, smoothstep, clamp, normalView, positionView, normalize, abs, Discard } from 'three/tsl';
+import { Fn, uniform, vec3, vec4, float, dot, mix, max, pow, smoothstep, clamp, normalView, positionView, normalize, abs, Discard, length, fract, screenCoordinate, vec2, positionWorld, distance } from 'three/tsl';
 import { canvasTex } from './geo.js';
 
 export const GRADE = {
@@ -30,6 +30,9 @@ const GRADES = {
   dojo: { sat: 1.2, warm: [1.1, 0.98, 0.85], cool: [0.86, 0.92, 1.14], contrast: 1.08, lift: 0.02, exposure: 1.18 },
   menu: { sat: 1.15, warm: [1.04, 1.0, 0.92], cool: [0.93, 0.97, 1.06], contrast: 1.04, lift: 0.01, exposure: 1.05 },
 };
+
+/* the kart the current view follows (main.js sets it before each view's render) */
+export const FADE_FOCUS = uniform(new THREE.Vector3(1e5, 1e5, 1e5));
 
 let renderer = null;
 export function setGrade(id) {
@@ -67,6 +70,16 @@ export function installLook(r) {
     // particles right in front of the low chase cam would fill the frame: drop them
     const near = this.userData?.nearCull;
     if (near) Discard(positionView.z.negate().lessThan(near));
+    // solid things right on top of the chase cam (a rival's kart, a Feather Cache) dissolve
+    // in a screen-door dither instead of filling the view; per camera, so split screen is free
+    const nf = this.userData?.nearFade;
+    if (nf) {
+      const sc = screenCoordinate.xy.floor();
+      const ign = fract(float(52.9829189).mul(fract(dot(sc, vec2(0.06711056, 0.00583715)))));
+      // never the kart this view is following (the hit shake can pull the camera right in)
+      const own = float(1).sub(smoothstep(3.0, 3.6, distance(positionWorld, FADE_FOCUS)));
+      Discard(ign.greaterThan(smoothstep(nf[0], nf[1], length(positionView)).max(own)));
+    }
     if (this.userData?.noGrade || this.blending === THREE.AdditiveBlending) return base.call(this, builder, out);
     let rgb = out.rgb;
     const rim = this.userData?.rim;
@@ -97,6 +110,13 @@ export function addRim(group, rim = [1.0, 0.92, 0.78, 0.7, 2.4]) {
       if (!m.userData.rim) { m.userData.rim = rim; markLook(m, 'rim' + rim.join(',')); }
     }
   });
+}
+
+/* solid meshes: dither away between d0 and d1 from the eye (own kart sits ~6.5 out) */
+export function addNearFade(group, d0 = 3.0, d1 = 5.0) {
+  const one = (m) => { if (!m.userData.nearFade) { m.userData.nearFade = [d0, d1]; markLook(m, 'nf' + d0 + ',' + d1); } };
+  if (group.isMaterial) return one(group);
+  group.traverse((o) => { if (o.isMesh && o.material) for (const m of [].concat(o.material)) one(m); });
 }
 
 /* particles: never drawn closer than `d` to the eye */

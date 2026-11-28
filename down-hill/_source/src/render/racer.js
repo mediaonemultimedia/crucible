@@ -21,7 +21,7 @@ import { createRaceRemesh } from './race-remesh.js';
 import { Plush } from './plush.js';
 import { buildKart } from './karts.js';
 import { mat, rbox } from './geo.js';
-import { addRim, blobShadow, markLook } from './look.js';
+import { addRim, addNearFade, blobShadow, markLook } from './look.js';
 import { buildLookdevKart, driverStances } from './lookdev-karts.js';
 
 const previewKarts = typeof LOOKDEV_RACE !== 'undefined' && LOOKDEV_RACE;
@@ -157,6 +157,7 @@ export class RacerView {
     this.kart.seat.add(d);
     if (previewKarts) driverStances(this.driver, this.kart.body)(true);
     addRim(this.group);
+    addNearFade(this.group);
     this.blob = blobShadow(this.kart.blobW || 3.5, this.kart.blobL || 4.8);
     this.group.add(this.blob);
     scene.add(this.group);

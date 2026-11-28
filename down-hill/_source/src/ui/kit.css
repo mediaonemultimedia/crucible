@@ -217,3 +217,8 @@ body.howto .press{display:none}
 body.howto #title::after{content:"";position:absolute;inset:0;background:rgba(31,15,58,.45);z-index:11}
 /* the controls strip sits bottom-left, clear of the QR card bottom-right */
 .kstrip{left:24px!important;transform:none!important;bottom:22px!important}
+
+/* cup points: each step of the tick-up bumps */
+.tick{display:inline-block;font-weight:inherit}
+.tick.bump{animation:k-tick .16s var(--k-pop)}
+@keyframes k-tick{0%{transform:scale(1.35);color:var(--k-sun-hi,#ffd23a)}100%{transform:none}}
