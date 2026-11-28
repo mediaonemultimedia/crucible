@@ -19,6 +19,7 @@ import { installLook, setGrade, FADE_FOCUS } from './render/look.js';
 import { installTypeArt, typeImg, placeImg, countImg, resultsButtons, paintMusic, toastArt } from './ui/typeart.js';
 import { TIER_AT } from './race/sim.js';
 import { makeWorld } from './render/worlds.js';
+import { Garage } from './render/garage.js';
 import { RacerView } from './render/racer.js';
 import { Fx, TIER_COLORS } from './render/fx.js';
 import { Race, DT, SPIN_RECOVER, spinRecoveryYaw, ITEMS, ITEM_NAMES, ITEM_TIPS, COUNT_TICKS } from './race/sim.js';
@@ -171,6 +172,8 @@ class App {
     this.world?.dispose();
     this.T = buildTrack(TRACKS[this.trackId]);
     this.world = makeWorld(this.scene, this.T);
+    // overhaul: the select screen's pit garage, on this world's turntable spot
+    (this.garage ??= new Garage(this.scene)).place(this.world.info.turn);
     // The launch after the banister is on the descending plank.
     this.banisterLip = this.trackId === 'landing'
       ? this.T.launch.findIndex((launch, k) => launch > 0 && this.T.def.points[this.T.sec[k]].tag === 'plank')
@@ -207,6 +210,7 @@ class App {
       v.setRaceMesh(s === 'race' && this.rviews.includes(v) ? raceMeshStyle : null);
     }
     document.body.dataset.screen = s;
+    if (this.garage) this.garage.group.visible = s === 'select';
     for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === s || (s === 'race' && el.id === 'hud'));
     document.body.classList.toggle('racing', s === 'race');
     if (s === 'title' || s === 'select') this.audio.music('menu');
@@ -1533,7 +1537,10 @@ class App {
     const I = this.world.info;
     if (this.screen === 'select' && this.turn) {
       const v = this.turn, [x, y, z] = I.turn;
-      v.update(dt, { lobby: true, fwd: 0, drift: 0, steer: 0, air: 0, spinT: 0, boostT: 0, caseT: 0, wobT: 0, x, y, z }, { x, y, z, yaw: -Math.PI / 6 }, this.camera.position, this.camera.quaternion);
+      // overhaul: the turntable slowly swings the racer to show off its sides
+      const yaw = -Math.PI / 6 + Math.sin(this.t * 0.45) * 0.42;
+      this.garage?.update(yaw);
+      v.update(dt, { lobby: true, fwd: 0, drift: 0, steer: 0, air: 0, spinT: 0, boostT: 0, caseT: 0, wobT: 0, x, y, z }, { x, y, z, yaw }, this.camera.position, this.camera.quaternion);
       this.camera.fov = 40; this.camera.updateProjectionMatrix();
       this.camera.position.set(x + 1.2, y + 4.2, z + 12.25);
       this.camera.lookAt(x - 0.4, y + 0.23, z);

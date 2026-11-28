@@ -4,6 +4,9 @@ import { World, keepCameraAboveRoad } from './world.js';
 import { canvasTex, mesh, srand } from './geo.js';
 import { buildTrackBranding } from './track-branding.js';
 import { buildReadable } from './readable.js';
+import { addBackdrop } from './backdrop.js';
+
+const LOOKDEV = typeof LOOKDEV_RACE !== 'undefined' && LOOKDEV_RACE;
 import { lateral, rightX, rightZ, sceneryClearsRoad, WET_RUNOFF_EDGE } from '../race/track.js';
 
 const VENUES = {
@@ -322,6 +325,9 @@ export class VenueWorld extends World {
       buildTrackBranding(this);
     }
     this._landmarks(id);
+    // overhaul: a painted cardboard skyline ring past the ground's edge
+    // tall enough to read from the highest deck (The Flume runs high)
+    if (LOOKDEV) addBackdrop(root, id, { y0: id === 'park' ? -2.7 : -0.8, top: Math.max(96, Math.max(...T.y) + 70) });
   }
 
   update(dt, t) {
