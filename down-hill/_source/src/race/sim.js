@@ -94,9 +94,12 @@ export class Race {
     bf.forEach((f, j) => {
       const g = j + 1 < bf.length ? bf[j + 1] : bf[0] + 1, mid = (f + g) / 2;
       const side = j % 2 ? 1 : -1;
+      // never over a jump (karts are in the air there): slide the row on past it
+      let k0 = this.startK + Math.round(mid * T.N);
+      for (let g2 = 0; g2 < 30 && [0, 3, 6, 9, 12].some((o) => T.launch[(k0 + o) % T.N] || T.launch[(k0 - 6 + o + T.N) % T.N]); g2++) k0 += 4;
       for (let c = 0; c < 4; c++) {
-        const k = (this.startK + Math.round(mid * T.N) + c * 3) % T.N;
-        const d = side * 0.55 * T.w[k];
+        const k = (k0 + c * 3) % T.N;
+        const d = side * 0.45 * T.w[k];
         this.coins.push({ k, x: T.x[k] + rightX(T, k) * d, y: T.y[k] + 1.3, z: T.z[k] + rightZ(T, k) * d, dead: 0 });
       }
     });
