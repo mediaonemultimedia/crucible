@@ -222,3 +222,6 @@ body.howto #title::after{content:"";position:absolute;inset:0;background:rgba(31
 .tick{display:inline-block;font-weight:inherit}
 .tick.bump{animation:k-tick .16s var(--k-pop)}
 @keyframes k-tick{0%{transform:scale(1.35);color:var(--k-sun-hi,#ffd23a)}100%{transform:none}}
+
+/* run 3: the select hint and CPU label sit on the garage's pink wall: give them an ink pill so they read */
+#select .head .eyebrow,#select .diff .eyebrow{display:inline-block;background:var(--k-ink);border-radius:999px;padding:4px 12px;font-size:13px}

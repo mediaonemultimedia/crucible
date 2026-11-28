@@ -174,6 +174,7 @@ class App {
     this.world = makeWorld(this.scene, this.T);
     // overhaul: the select screen's pit garage, on this world's turntable spot
     (this.garage ??= new Garage(this.scene)).place(this.world.info.turn);
+    this._garageOn(this.screen === 'select');
     // The launch after the banister is on the descending plank.
     this.banisterLip = this.trackId === 'landing'
       ? this.T.launch.findIndex((launch, k) => launch > 0 && this.T.def.points[this.T.sec[k]].tag === 'plank')
@@ -200,6 +201,16 @@ class App {
     v.group.visible = true;
     return v;
   }
+  /* the garage stands in for the course on select (the course's road would cut through it; its lights stay) */
+  _garageOn(on) {
+    if (this.garage) this.garage.group.visible = on;
+    const root = this.world?.root;
+    if (!root || root.visible === !on) return;
+    root.visible = !on;
+    // the course's shadow map is baked once: re-bake it with the course back in
+    if (!on && this.world.moon?.shadow) this.world.moon.shadow.needsUpdate = true;
+  }
+
   hideViews() { for (const v of this.views.values()) v.group.visible = false; }
 
   setScreen(s) {
@@ -210,7 +221,7 @@ class App {
       v.setRaceMesh(s === 'race' && this.rviews.includes(v) ? raceMeshStyle : null);
     }
     document.body.dataset.screen = s;
-    if (this.garage) this.garage.group.visible = s === 'select';
+    this._garageOn(s === 'select');
     for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === s || (s === 'race' && el.id === 'hud'));
     document.body.classList.toggle('racing', s === 'race');
     if (s === 'title' || s === 'select') this.audio.music('menu');
@@ -448,7 +459,9 @@ class App {
         cam.position.set(spot[0] + 2.0, spot[1] + 3.6 * tall, spot[2] + 5.6 * tall);
         cam.lookAt(spot[0] + 0.1, spot[1] + 2.0 * tall, spot[2]);
         v.update(0, still, { x: spot[0], y: spot[1], z: spot[2], yaw: 0.55 }, cam.position, cam.quaternion);
+        this._garageOn(true);
         r.setRenderTarget(rt); r.render(this.scene, cam); r.setRenderTarget(null);
+        this._garageOn(this.screen === 'select');
         for (const o of hidden) o.group.visible = true;
         v.group.position.copy(old); v.group.rotation.y = oldR; v.group.visible = vis && v === this.turn;
         const px = await r.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
