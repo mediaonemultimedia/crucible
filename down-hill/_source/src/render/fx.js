@@ -18,7 +18,7 @@
 
 import * as THREE from 'three/webgpu';
 import { nearCull, addNearFade } from './look.js';
-import { BOX_RESPAWN } from '../race/sim.js';
+import { BOX_RESPAWN, COIN_RESPAWN } from '../race/sim.js';
 import { rbox, pillowGeo, mat, glowMat, mesh, canvasTex, srand } from './geo.js';
 
 const TAU = Math.PI * 2;
@@ -244,6 +244,7 @@ export class Fx {
     this.itemGeo = itemGeos();
     this.tmp = { M: new THREE.Matrix4(), L: new THREE.Matrix4(), P: new THREE.Vector3(), Q: new THREE.Quaternion(), S: new THREE.Vector3(), E: new THREE.Euler(), C: new THREE.Color(), C2: new THREE.Color() };
     this._boxes();
+    this._coins();
     if (race.wallopProp) this._makeWallopProp(race.wallopProp);
     this.shotMeshes = new Map();
     this.hazMeshes = new Map();
@@ -511,6 +512,54 @@ export class Fx {
     this.boxPh = this.race.boxes.map((B, i) => i * 0.7 + B.k * 0.013);
     this.boxYaw = this.race.boxes.map(B => Math.atan2(T.tx[B.k], T.tz[B.k]));
   }
+  /* overhaul: Feather coins, one instanced draw: chunky gold discs with a feather stamp */
+  _coins() {
+    const n = this.race.coins.length;
+    if (!n) return;
+    const face = canvasTex(256, 256, (g, w) => {
+      const c = w / 2;
+      const gr = g.createRadialGradient(c * 0.7, c * 0.6, 8, c, c, c);
+      gr.addColorStop(0, '#fff7c2'); gr.addColorStop(0.45, '#ffd23a'); gr.addColorStop(1, '#e08a12');
+      g.fillStyle = gr; g.fillRect(0, 0, w, w);
+      g.lineWidth = 14; g.strokeStyle = '#a85a08'; g.beginPath(); g.arc(c, c, c * 0.78, 0, 7); g.stroke();
+      // the feather stamp
+      g.save(); g.translate(c, c); g.rotate(-0.6);
+      g.beginPath(); g.moveTo(0, -78); g.bezierCurveTo(44, -40, 40, 40, 0, 74); g.bezierCurveTo(-40, 40, -44, -40, 0, -78);
+      g.fillStyle = '#fffdf0'; g.fill(); g.lineWidth = 9; g.strokeStyle = '#7a3a06'; g.stroke();
+      g.beginPath(); g.moveTo(0, -70); g.lineTo(0, 96); g.lineWidth = 8; g.stroke();
+      for (let y = -46; y < 56; y += 22) { g.beginPath(); g.moveTo(0, y); g.lineTo(26, y - 14); g.moveTo(0, y); g.lineTo(-26, y - 14); g.lineWidth = 5; g.stroke(); }
+      g.restore();
+    });
+    const geo = new THREE.CylinderGeometry(1.05, 1.05, 0.28, 28);
+    geo.rotateX(Math.PI / 2);
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: face, roughness: 0.32, metalness: 0.25, emissive: '#ffb21a', emissiveMap: face, emissiveIntensity: 0.35 }), n);
+    addNearFade(m.material, 3.0, 5.0);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    this.root.add(m);
+    this.coinI = m;
+    this.coinPh = this.race.coins.map((C, i) => i * 0.45);
+  }
+  _coinsUpdate(t) {
+    const m = this.coinI;
+    if (!m) return;
+    const { M, P, Q, S, E } = this.tmp;
+    this.race.coins.forEach((C, i) => {
+      // taken: a quick up-and-shrink; back: pops in with an overshoot
+      const gone = C.dead ? COIN_RESPAWN - C.dead : 0;
+      let s = 1, lift = 0;
+      if (C.dead && gone < 10) { const u = gone / 10; s = 1 - u; lift = u * 1.6; }
+      else if (C.dead && C.dead < 14) { const u = 1 - C.dead / 14; s = u * (1 + Math.sin(u * Math.PI) * 0.4); }
+      else if (C.dead) s = 0.001;
+      const ph = this.coinPh[i];
+      P.set(C.x, C.y + Math.sin(t * 3 + ph) * 0.18 + lift, C.z);
+      Q.setFromEuler(E.set(0, t * (C.dead ? 14 : 2.6) + ph, 0));
+      M.compose(P, Q, S.set(s, s, s));
+      m.setMatrixAt(i, M);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  }
+
   _boxesUpdate(t, camQ) {
     const R = this.race, { body, halo } = this.boxI;
     const { M, P, Q, S, E } = this.tmp;
@@ -684,6 +733,7 @@ export class Fx {
     }
     // boxes
     this._boxesUpdate(t, camQ);
+    this._coinsUpdate(t);
     // shots in flight
     const seen = new Set();
     for (const S of R.shots) {

@@ -35,6 +35,11 @@ export const BOOST_TOP = 1.62;                      // a boost's peak, × the ka
 export const ROULETTE = 84;                          // ticks the item slot spins
 export const BOX_RESPAWN = 24;                       // ticks a grabbed box is gone (0.4 s: the pack behind still gets one)
 export const BOX_LANES = [-0.72, -0.36, 0, 0.36, 0.72];   // a row's boxes across the road (× half-width)
+/* overhaul: Feather coins. A short line of coins halfway between each pair of
+   box rows, out on alternate edges (a reason to take the risky line). Up to
+   COIN_MAX held, each worth COIN_TOP of top speed; a hit knocks COIN_LOSS loose.
+   Placed with no rng, so seeded races stay in step.                        */
+export const COIN_MAX = 10, COIN_TOP = 0.007, COIN_LOSS = 3, COIN_RESPAWN = 480;
 export const SUGAR_T = 6, WASH_T = 5, EJECT_T = 1.5, LOCK_RANGE = 60;
 const ODDS = [
   // slick missile espresso cuffs case alarm sugar plane wash spring, by place 1…8
@@ -84,6 +89,17 @@ export class Race {
         this.boxes.push({ k, x: T.x[k] + rightX(T, k) * d, y: T.y[k] + 2.2, z: T.z[k] + rightZ(T, k) * d, dead: 0 });
       }
     }
+    this.coins = [];
+    const bf = T.def.boxes.slice().sort((a, b) => a - b);
+    bf.forEach((f, j) => {
+      const g = j + 1 < bf.length ? bf[j + 1] : bf[0] + 1, mid = (f + g) / 2;
+      const side = j % 2 ? 1 : -1;
+      for (let c = 0; c < 4; c++) {
+        const k = (this.startK + Math.round(mid * T.N) + c * 3) % T.N;
+        const d = side * 0.55 * T.w[k];
+        this.coins.push({ k, x: T.x[k] + rightX(T, k) * d, y: T.y[k] + 1.3, z: T.z[k] + rightZ(T, k) * d, dead: 0 });
+      }
+    });
     this.shots = [];        // flying things: missiles, pillowcases, handcuffs, alarm clocks
     this.hazards = [];      // feather slicks on the ground
     this.finished = 0;
@@ -184,7 +200,7 @@ export class Race {
       boostT: 0, padT: 0, spinT: 0, spinDir: 1, invT: 0,
       jitterT: 0, caseT: 0, wobT: 0, cuff: -1, cuffT: 0,
       sugarT: 0, shrinkT: 0, flatT: 0, flatCd: 0, ejectT: 0, lock: -1, held: 0, ramp: 0,
-      item: null, roulette: 0, tauntT: 0, bounceT: 0, wallopAt: 0, wallopReady: 0, wrongWayT: 0,
+      item: null, roulette: 0, coins: 0, tauntT: 0, bounceT: 0, wallopAt: 0, wallopReady: 0, wrongWayT: 0,
       fish: null, lastGood: k, stuckT: 0, wallT: 0, offT: 0, surf: 'track',
       steer: 0, inp: noInput(), prevInp: noInput(),
     };
@@ -207,6 +223,7 @@ export class Race {
     }
     if (this.phase === 'done') { for (const K of this.karts) this._kartTick(K, inputs[K.i] || noInput()); this._bumps(); this._settleContacts(); return; }
     for (const B of this.boxes) if (B.dead > 0) B.dead--;
+    for (const C of this.coins) if (C.dead > 0) C.dead--;
     this._world();
     for (const K of this.karts) this._kartTick(K, inputs[K.i] || noInput());
     this._wallops();
@@ -289,7 +306,7 @@ export class Race {
     if (K.cut || K.sugarT > 0) surf = 'track';      // a sugar rush ignores the fluff
     if ((surf === 'pool' || surf === 'flume') && K.surf !== surf && !K.air) this.emit({ k: 'splash', i: K.i, x: K.x, y: K.y, z: K.z, big: Math.abs(K.fwd) > 14 });
     K.surf = surf;
-    let top = S.top * (K.topMul || 1);
+    let top = S.top * (K.topMul || 1) * (1 + COIN_TOP * K.coins);
     if (surf === 'fluff' || surf === 'mulch') top *= 0.58;
     else if (surf === 'cereal') top *= 0.64;
     else if (surf === 'pool') top *= 0.66;
@@ -526,6 +543,13 @@ export class Race {
           this.emit({ k: 'box', i: K.i, b: this.boxes.indexOf(B) });
           if (!K.item) { K.item = this._roll(K); K.roulette = ROULETTE; }
         }
+      }
+      // Feather coins: anyone driving through takes them (not while spun out)
+      if (K.spinT <= 0 && K.ejectT <= 0 && !K.fish) for (const C of this.coins) {
+        if (C.dead || (C.x - K.x) ** 2 + (C.z - K.z) ** 2 > 2.6 * 2.6 || Math.abs(C.y - 1.1 - K.y) > 3) continue;
+        C.dead = COIN_RESPAWN;
+        if (K.coins < COIN_MAX) K.coins++;
+        this.emit({ k: 'coin', i: K.i, c: this.coins.indexOf(C), n: K.coins });
       }
       // the spring cushion's lock: the racer just ahead, in range along the track
       K.lock = K.item === 'spring' && !K.roulette ? this._ahead(K, LOCK_RANGE) : -1;
@@ -789,6 +813,8 @@ export class Race {
     K.vx *= big ? 0.3 : 0.45; K.vz *= big ? 0.3 : 0.45;
     if (big && !K.air) { K.air = 1; K.airT = 0; K.vy = kind === 'alarm' ? 11 : 7; K.trick = 0; }
     this.emit({ k: 'hit', i: K.i, kind, from });
+    const lost = Math.min(COIN_LOSS, K.coins);
+    if (lost) { K.coins -= lost; this.emit({ k: 'coinLoss', i: K.i, n: lost, left: K.coins }); }
     return true;
   }
 

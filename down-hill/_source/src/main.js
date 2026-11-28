@@ -111,7 +111,7 @@ const cueProjection = new THREE.Vector3();
 
 const VIEW_HTML = `<div class="vdark"></div><div class="fabric"></div>
 <div class="speed"></div>
-<div class="islot"><div class="item"></div><div class="item-name"></div><div class="taunt-ic"><b>Taunt</b><kbd class="tk">T</kbd></div></div>
+<div class="islot"><div class="coin-ic"><i></i><b>0</b></div><div class="item"></div><div class="item-name"></div><div class="taunt-ic"><b>Taunt</b><kbd class="tk">T</kbd></div></div>
 <div class="tip"></div><div class="tprompt">TAUNT! <kbd class="tk">T</kbd></div><div class="warn">LOCKED ON — SPRING CUSHION!</div><div class="caption"></div>
 <div class="lap"><div class="l">Lap</div><div class="n">1/3</div><div class="tm">0:00.00</div></div>
 <canvas class="minimap" width="400" height="400"></canvas>
@@ -573,7 +573,7 @@ class App {
       return {
         j, i, rect: rects[j], el, q,
         place: q('.place'), lap: q('.lap .n'), time: q('.lap .tm'), item: q('.item'), itemName: q('.item-name'), drift: q('.drift'), final: q('.final'),
-        tip: q('.tip'), tprompt: q('.tprompt'), tauntIc: q('.taunt-ic'), warn: q('.warn'), caption: q('.caption'), speed: q('.speed'), islot: q('.islot'),
+        tip: q('.tip'), tprompt: q('.tprompt'), tauntIc: q('.taunt-ic'), coinIc: q('.coin-ic'), coinN: q('.coin-ic b'), warn: q('.warn'), caption: q('.caption'), speed: q('.speed'), islot: q('.islot'),
         lights: q('.start-lights'), count: q('.count'), toastEl: q('.toast'), kpop: q('.kpop'), wallop: q('.wallop-hud'), propCue: q('.prop-cue'), gateCue: q('.gate-cue'), wrongWay: q('.wrong-way'), fabric: q('.fabric'), scare: q('.scare'), dark: q('.vdark'), mm: q('.minimap'), wait: q('.wait'),
         camera: new THREE.PerspectiveCamera(64, 1, 0.3, 1400),
         cam: { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 64, shake: 0 },
@@ -851,6 +851,8 @@ class App {
         }
         this.fx.itemPop(e.i);
         break;
+      case 'coin': { const C = R.coins[e.c]; this.fx.sparks(C.x, C.y, C.z, '#ffd23a', 8, 6, 0.8, 0.4); if (mine) A.play('dh-ding', { gain: 0.45, rate: 1.6 + Math.min(e.n, 10) * 0.03 }); break; }
+      case 'coinLoss': this.fx.burst(K.x, K.y + 1.6, K.z, ['#ffd23a', '#fff1a8', '#e08a12'], 6 * e.n, 7); if (mine) A.play('dh-ding', { gain: 0.5, rate: 0.7 }); break;
       case 'box': { const B = R.boxes[e.b]; this.fx.sparks(B.x, B.y, B.z, '#ffd84a', 14, 8, 1.0, 0.5); this.fx.burst(B.x, B.y, B.z, ['#ff3b6b', '#3ff0c8', '#ffd84a'], 10, 6); if (mine) A.play('dh-ding', { gain: 0.9 }); else if (near) A.play('dh-ding', { gain: g(0.35), rate: 1.1 }); break; }
       case 'boost': {
         if (near) { A.play('dh-boost', { gain: g(e.tier ? 0.9 : 0.7) }); A.play('dh-whoosh', { gain: g(e.tier === 3 || e.espresso ? 1 : 0.75) }); }
@@ -1182,6 +1184,13 @@ class App {
       }
     }
     H.lap.textContent = `${R.lapOf(K)}/${R.laps}`;
+    // overhaul: the Feather coin purse, bumps up on a pickup, shakes on a loss
+    if (H.coinV !== K.coins) {
+      const up = K.coins > (H.coinV ?? 0), c = H.coinIc;
+      H.coinV = K.coins; H.coinN.textContent = K.coins;
+      c.classList.toggle('full', K.coins >= 10);
+      c.classList.remove('bump', 'lose'); void c.offsetWidth; c.classList.add(up ? 'bump' : 'lose');
+    }
     H.time.textContent = fmt(R.timeOf(K));
     // the item slot: the roulette spins through the icons, then lands
     let it = K.item, spin = false;
