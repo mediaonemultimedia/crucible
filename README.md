@@ -47,6 +47,14 @@ added here as they land. Numbering follows build order, not merit — it starts 
 
 ---
 
+## Motion tools
+
+[Type Under Tension](./type-under-tension/index.html) turns text or an outlined SVG into
+brushed steel slats. Drag the crease, save two poses, and export a 1080p
+transparent PNG still or a numbered PNG sequence at 24 or 30 fps.
+
+---
+
 ## Tech
 
 Built on [Three.js](https://threejs.org/), dropping to raw **WebGL** and
